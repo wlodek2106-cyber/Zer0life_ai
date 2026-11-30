@@ -417,8 +417,10 @@
             const nextState = await post('/wallet/state');
             assertSession(owner);
             renderWallet(nextState);
+            window.restoreTelegramProfile?.(nextState);
             return nextState;
         } catch (error) {
+            window.restoreTelegramProfile?.(null, true);
             walletFresh = false;
             if (!owner || owner !== initData() || stateOwner !== owner) {
                 state = null;

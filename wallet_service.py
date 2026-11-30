@@ -24,6 +24,7 @@ from wallet_withdrawal_otp import WithdrawalApprovals, ApprovalError, ZRL_WITHDR
 from withdrawal_errors import rpc_call as withdrawal_rpc, describe_failure
 from community_feed import register_community_routes
 from social_chat import register_social_routes
+from account_profile import account_profile
 
 
 ZRL_DECIMALS = 6
@@ -224,6 +225,8 @@ def _init_db(db_path):
         account_columns = {
             row["name"] for row in db.execute("PRAGMA table_info(wallet_accounts)").fetchall()
         }
+        if "player_name" not in account_columns:
+            db.execute("ALTER TABLE wallet_accounts ADD COLUMN player_name TEXT")
         if "legacy_pending_sol_lamports" not in account_columns:
             db.execute("ALTER TABLE wallet_accounts ADD COLUMN legacy_pending_sol_lamports INTEGER NOT NULL DEFAULT 0")
         if "legacy_recorded" not in account_columns:
@@ -721,6 +724,7 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
                 return jsonify({
                     "success": True,
                     "telegramId": str(user["id"]),
+                    "playerProfile": account_profile(db, account, user, data_dir),
                     "withdrawalMode": "trusted_destination_v2",
                     "trustedWithdrawalAddress": account["trusted_withdrawal_address"],
                     "pendingWithdrawalApprovals": approvals.pending(str(user["id"])),
@@ -1527,6 +1531,7 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
         try:
             data = _json_body()
             user = authenticated_user(data)
+            player_name = str(data.get("playerName") or "").strip()[:80]
             referral_code = str(data.get("referralCode") or "").strip().upper()
             referral_choice = str(data.get("referralChoice") or "").strip()
             if referral_choice and referral_choice not in {"with_referral", "without_referral"}:
@@ -1594,6 +1599,9 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
                     "UPDATE wallet_accounts SET registration_claimed = 1 WHERE telegram_id = ?",
                     (user["id"],),
                 )
+                if player_name:
+                    db.execute("UPDATE wallet_accounts SET player_name=? WHERE telegram_id=?",
+                               (player_name, user["id"]))
                 balance = _balance_units(db, user["id"])
                 db.commit()
             return jsonify({"success": True, "reward": 1000, "availableZrl": _zrl(balance)})

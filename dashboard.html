@@ -2626,6 +2626,9 @@ on>
     <!-- REGISTRATION MODAL -->
     <div class="modal-overlay" id="register-modal">
         <div class="modal-content">
+            <p id="account-restore-status" role="status">Loading your Telegram profile…</p>
+            <button class="wallet-action-btn" id="account-restore-retry" style="display:none" onclick="window.secureWallet?.refresh().catch(() => {})">Try again</button>
+            <div id="registration-fields" style="display:none">
             <div class="modal-header">
                 <span class="modal-title">🚀 Welcome to Zer0life Run</span>
             </div>
@@ -2659,6 +2662,7 @@ on>
             </div>
             <div style="margin-top: 25px;">
                 <button class="wallet-action-btn" id="reg-submit-btn" style="width: 100%; background: #a8f07a; color: #000; border: none; font-size: 16px;">Create Profile & Claim 1,000 ZRL</button>
+            </div>
             </div>
         </div>
     </div>
@@ -5639,9 +5643,34 @@ on>
             document.getElementById('wallet-btn-text').innerText = displaySol.toFixed(4) + " SOL";
         }
 
+        let serverProfileChecked = false;
+        window.restoreTelegramProfile = function(snapshot, failed = false) {
+            const status = document.getElementById('account-restore-status');
+            const retry = document.getElementById('account-restore-retry');
+            if (failed || !snapshot?.playerProfile
+                    || String(snapshot.telegramId) !== telegramId) {
+                serverProfileChecked = false;
+                status.textContent = 'Could not verify your existing Telegram profile. Try again; no new profile was created.';
+                retry.style.display = 'block';
+            } else {
+                serverProfileChecked = true;
+                status.textContent = '';
+                retry.style.display = 'none';
+                if (snapshot.playerProfile.registered) {
+                    username = snapshot.playerProfile.displayName || username || 'Runner';
+                    try { localStorage.setItem(STORAGE_PREFIX + 'username', username); } catch {}
+                } else {
+                    username = '';
+                }
+            }
+            checkRegistration();
+        };
+
         function checkRegistration() {
             const registerModal = document.getElementById('register-modal');
-            if (!username) {
+            document.getElementById('registration-fields').style.display =
+                serverProfileChecked && !username ? 'block' : 'none';
+            if (!serverProfileChecked || !username) {
                 registerModal.style.display = 'flex';
             } else {
                 registerModal.style.display = 'none';
@@ -5681,6 +5710,7 @@ on>
         syncReferralChoice();
 
         document.getElementById('reg-submit-btn').onclick = async () => {
+            if (!serverProfileChecked || username) return;
             triggerHaptic('medium');
             playSound('click');
             const inputName = document.getElementById('reg-username').value.trim();
@@ -5712,6 +5742,7 @@ on>
             }
             try {
                 const rewardResult = await window.secureWallet.request('/wallet/rewards/register', {
+                    playerName: inputName,
                     referralCode,
                     referralChoice,
                 });
@@ -5723,7 +5754,8 @@ on>
                     tg.showAlert(`Profile reward could not be verified: ${error.message}`);
                     return;
                 } else {
-                    registrationReward = 1000;
+                    await window.secureWallet.refresh().catch(() => {});
+                    return;
                 }
             }
 
@@ -6706,7 +6738,7 @@ on>
     </script>
     <script src="./legacy-farms.js?v=english-ui-3"></script>
     <script src="./recovery-actions.js?v=english-ui-3"></script>
-    <script src="./wallet.js?v=withdrawal-receipts-retry-1"></script>
+    <script src="./wallet.js?v=telegram-profile-restore-1"></script>
     <script src="./community-feed.js?v=zeronet-claim-nonblocking-v2"></script>
     <script src="./social-chat.js?v=zeronet-single-entry-v1"></script>
 </body>
