@@ -1,5 +1,6 @@
 """Synthetic treasury, bot delivery and signed Telegram sessions. No real funds."""
 import base64
+import json
 from concurrent.futures import ThreadPoolExecutor
 import os
 import re
@@ -74,6 +75,54 @@ class TelegramWithdrawals(unittest.TestCase):
             self.assertEqual(response.status_code, 401)
             self.assertEqual(response.headers["X-Zer0Life-Wallet-Schema"], "telegram-deposits-reference-1")
         self.assertEqual(self.messages, [])
+
+    def test_new_device_restores_registered_profile_without_crediting_again(self):
+        with service._connect(self.path) as db:
+            db.execute("UPDATE wallet_accounts SET registration_claimed=1, player_name='OriginalRunner' WHERE telegram_id='200'")
+        for _ in range(2):
+            response = self.post("/wallet/state", {"telegramId": "201"})
+            self.assertEqual(response.status_code, 200, response.json)
+            self.assertEqual(response.json["playerProfile"],
+                             {"registered": True, "displayName": "OriginalRunner"})
+            self.assertEqual(response.json["availableZrl"], 20000)
+            self.assertEqual(response.json["gameSolBalance"], 2)
+        other = self.post("/wallet/state", user="201")
+        self.assertEqual(other.json["playerProfile"], {"registered": False, "displayName": ""})
+
+    def test_legacy_profile_name_is_restored_from_server_history(self):
+        with open(os.path.join(os.path.dirname(self.path), "leaderboard_stats.json"), "w") as source:
+            json.dump({"200": {"name": "OldRunner"}, "201": {"name": "OtherRunner"}}, source)
+        state = self.post("/wallet/state").json
+        self.assertEqual(state["playerProfile"], {"registered": True, "displayName": "OldRunner"})
+        self.assertEqual(state["availableZrl"], 20000)
+        self.assertEqual(self.chain.sent, [])
+
+    def test_registered_profile_without_old_name_still_opens_existing_account(self):
+        with service._connect(self.path) as db:
+            db.execute("UPDATE wallet_accounts SET registration_claimed=1 WHERE telegram_id='200'")
+        state = self.post("/wallet/state").json
+        self.assertTrue(state["playerProfile"]["registered"])
+        self.assertTrue(state["playerProfile"]["displayName"])
+        self.assertEqual(state["availableZrl"], 20000)
+
+    def test_registration_saves_name_and_cannot_award_twice(self):
+        first = self.post("/wallet/rewards/register", {
+            "playerName": "NewRunner", "referralChoice": "without_referral",
+        })
+        self.assertEqual(first.status_code, 200, first.json)
+        second = self.post("/wallet/rewards/register", {"playerName": "Replacement"})
+        self.assertEqual(second.status_code, 409)
+        state = self.post("/wallet/state").json
+        self.assertEqual(state["playerProfile"], {"registered": True, "displayName": "NewRunner"})
+        self.assertEqual(state["availableZrl"], 21000)
+
+    def test_corrupt_profile_history_does_not_classify_existing_player_as_new(self):
+        with open(os.path.join(os.path.dirname(self.path), "leaderboard_stats.json"), "w") as source:
+            source.write("{broken")
+        with self.assertLogs(self.app.logger, level="ERROR"):
+            state = self.post("/wallet/state")
+        self.assertEqual(state.status_code, 503)
+        self.assertNotIn("playerProfile", state.json)
 
     def test_both_assets_are_signed_by_treasury_not_by_a_player_wallet(self):
         for asset in ["SOL", "ZRL"]:
