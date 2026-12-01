@@ -16,7 +16,7 @@ async function fixture(options = {}) {
         appendChild(child) { this.children.push(child); },
     });
     for (const id of ['withdraw-zrl-btn', 'withdraw-sol-btn', 'asset-zrl-bal', 'asset-sol-bal',
-        'wallet-trusted-destination', 'pending-withdrawals', 'withdrawal-history']) {
+        'wallet-trusted-destination', 'pending-withdrawals', 'withdrawal-history', 'farming-retirement-status']) {
         nodes.set(id, makeNode());
     }
     const calls = [], alerts = [];
@@ -236,4 +236,24 @@ test('a failed refresh after a profile change clears the previous owner receipts
     await assert.rejects(f.api.refresh());
     assert.equal(f.api.getState(), null);
     assert.equal(f.nodes.get('withdrawal-history').children.length, 0);
+    assert.match(f.nodes.get('farming-retirement-status').textContent, /status is unavailable/);
+});
+
+test('farming returns show server totals, not a second credit', async () => {
+    const f = await fixture({ state: { farmingRetirement: {
+        enabled: false, closedCount: 2, returnedZrl: 1000.123456, returnedSol: .001,
+        adminReport: { closedPositions: 3, creditedZrl: 2000, creditedSol: .001, pendingArchivePlayers: 1 },
+    } } });
+    const text = f.nodes.get('farming-retirement-status').textContent;
+    assert.match(text, /1,000\.123456 ZRL and 0\.001 SOL/);
+    assert.match(text, /No new deposits or yield/);
+    assert.match(text, /Owner report/);
+    assert.match(text, /1 player archive/);
+    assert.equal(f.api.getState().availableZrl, 25);
+    assert(!f.calls.some(call => /\/wallet\/farms\//.test(call.route || '')));
+});
+
+test('missing retirement status does not falsely promise a refund', async () => {
+    const f = await fixture();
+    assert.match(f.nodes.get('farming-retirement-status').textContent, /status is unavailable/);
 });

@@ -62,11 +62,17 @@ def validate_original_terms(db, user_id, farm):
 
 def quote_farms(db, user_id, farms, now_ms, zrl_scale):
     result = []
+    # Preserve earned historical income, but never accrue beyond shutdown.
+    shutdown = None
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='wallet_farming_shutdown'").fetchone():
+        shutdown = db.execute("SELECT retired_at FROM wallet_farming_shutdown WHERE singleton=1").fetchone()
     for farm in farms:
         previous = validate_original_terms(db, user_id, farm)
         principal_before = previous["principal_credited_units"] if previous else 0
         yield_before = previous["yield_credited_units"] if previous else 0
         cutoff = previous["closed_at_ms"] if previous else now_ms
+        if shutdown:
+            cutoff = min(cutoff, shutdown["retired_at"] * 1000)
         rate = saved_rate(farm.get("dailyRate"))
         reviewed = bool(previous and previous["yield_reviewed"])
         due = 0

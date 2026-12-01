@@ -306,8 +306,8 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(self.post("/wallet/recovery/submit", {"farms": farms}).status_code, 400)
         with service._connect(self.path) as db:
             db.execute("""INSERT INTO wallet_farms
-                (farm_id,telegram_id,asset,principal_units,principal_lamports,daily_rate,start_time,end_time)
-                VALUES('old-sol','200','sol',0,1000000,0,1,2)""")
+                (farm_id,telegram_id,asset,principal_units,principal_lamports,daily_rate,start_time,end_time,status)
+                VALUES('old-sol','200','sol',0,1000000,0,1,2,'retired')""")
         self.assertEqual(self.post("/wallet/recovery/submit", {"farms": self.farms}).status_code, 400)
         self.assertEqual(self.state()["availableZrl"], 25)
 
