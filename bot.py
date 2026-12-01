@@ -55,7 +55,7 @@ configure_cors(api_app)
 TOKEN = os.getenv("BOT_TOKEN")
 TELEGRAM_WEBHOOK_SECRET = webhook_secret(TOKEN)
 RENDER_URL = "https://zer0life-ai-iz5n.onrender.com"
-APP_URL = "https://wlodek2106-cyber.github.io/Zer0life_ai/?build=affiliate-v2"
+APP_URL = "https://wlodek2106-cyber.github.io/Zer0life_ai/?build=farming-retired-1"
 
 # ==================== ADMIN SETTINGS ====================
 ADMIN_TELEGRAM_ID = "428821665"
