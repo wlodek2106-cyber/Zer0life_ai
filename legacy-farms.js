@@ -3,6 +3,7 @@
     'use strict';
     let restoredIds = new Set();
     let settlements = new Map();
+    let retiredAt = null;
 
     function savedNumber(value) {
         if (typeof value !== 'number' && typeof value !== 'string') return null;
@@ -50,7 +51,7 @@
         const start = savedNumber(record.startTime), end = savedNumber(record.endTime);
         const claimed = savedNumber(record.claimedReward);
         if ([amount, rate, start, end, claimed].some(value => value === null) || !start || end <= start) return null;
-        const cutoff = settlements.get(String(record.id))?.cutoffMs || now;
+        const cutoff = Math.min(settlements.get(String(record.id))?.cutoffMs || now, retiredAt || now);
         const elapsed = Math.max(0, Math.min(cutoff, end) - start) / 86400000;
         const earned = Math.max(0, amount * rate * elapsed - claimed);
         return Number.isFinite(earned) ? earned : null;
@@ -136,6 +137,8 @@
         render,
         income,
         setState(state) {
+            retiredAt = state.farmingRetirement?.retiredAt
+                ? state.farmingRetirement.retiredAt * 1000 : null;
             restoredIds = new Set((state.restoredLegacyFarmIds || []).map(String));
             settlements = new Map((state.legacyFarmSettlements || []).map(record => [String(record.id), record]));
             render();

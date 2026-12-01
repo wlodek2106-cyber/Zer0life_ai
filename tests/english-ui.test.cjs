@@ -16,6 +16,7 @@ const productionCopyFiles = [
     'bot.py',
     'payout_server.py',
     'wallet_service.py',
+    'farming_retirement.py',
     'wallet_withdrawal_otp.py',
     'withdrawal_errors.py',
     'merchant_payments.py',

@@ -25,6 +25,7 @@ from withdrawal_errors import rpc_call as withdrawal_rpc, describe_failure
 from community_feed import register_community_routes
 from social_chat import register_social_routes
 from account_profile import account_profile
+from farming_retirement import retire_farming, retirement_state, RELEASE as FARMING_RELEASE
 
 
 ZRL_DECIMALS = 6
@@ -532,6 +533,7 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
         response.headers["X-Zer0Life-Wallet-Schema"] = "telegram-deposits-reference-1"
         response.headers["X-Zer0Life-Boots-Pay"] = "solana-pay-hidden-invoices-1"
         response.headers["X-Zer0Life-Withdrawals"] = "receipts-rate-limit-retry-1"
+        response.headers["X-Zer0Life-Farming"] = FARMING_RELEASE
         return response
 
     def authenticated_user(data):
@@ -752,6 +754,10 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
                     "boosterRate": account["booster_rate"] if account["booster_expires"] == 0 or account["booster_expires"] > now else 300,
                     "boosterExpires": account["booster_expires"] * 1000,
                     "farms": farm_items,
+                    "farmingRetirement": retirement_state(
+                        db, user["id"], ZRL_SCALE,
+                        admin=bool(admin_telegram_id) and user["id"] == str(admin_telegram_id),
+                    ),
                     "pendingWithdrawals": [
                         {"nonce": row["nonce"], "asset": row["asset"],
                          "amount": row["amount_units"] / (1_000_000_000 if row["asset"] == "SOL" else ZRL_SCALE),
@@ -2129,126 +2135,20 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
 
     @bp.post("/wallet/farms/open")
     def farm_open():
+        # Keep the old URL fail-closed for cached clients; no input can reopen it.
         try:
-            data = _json_body()
-            user = authenticated_user(data)
-            asset = str(data.get("asset", "")).lower()
-            months = int(data.get("months", 0))
-            amount = Decimal(str(data.get("amount", 0)))
-            if asset not in ("zrl", "sol") or months not in (1, 3, 6, 12, 300) or not amount.is_finite() or amount <= 0:
-                return _response_error("Invalid farming plan", 400)
-            if (asset == "sol" and amount > 10) or (asset == "zrl" and amount > 1_000_000):
-                return _response_error("Deposit exceeds the farming plan limit", 400)
-
-            if asset == "sol":
-                if months == 300:
-                    target, total_days = 300000.0, 365
-                else:
-                    target = {1: 8333.33, 3: 25000.0, 6: 50000.0, 12: 100000.0}[months]
-                    total_days = months * 30
-                daily_rate = target / total_days
-                principal_units = 0
-                principal_lamports = int((amount * Decimal(1_000_000_000)).quantize(Decimal("1"), rounding=ROUND_DOWN))
-            else:
-                daily_rate = {1: 0.0005, 3: 0.002, 6: 0.0035, 12: 0.0065, 300: 0.0005}[months]
-                total_days = (12 if months == 300 else months) * 30
-                principal_units = int((amount * ZRL_SCALE).quantize(Decimal("1"), rounding=ROUND_DOWN))
-                principal_lamports = 0
-
-            now = _utc_now()
-            farm_id = secrets.token_urlsafe(16)
-            with _connect(db_path) as db:
-                db.execute("BEGIN IMMEDIATE")
-                _ensure_account(db, user["id"])
-                if asset == "zrl":
-                    balance = _balance_units(db, user["id"])
-                    if principal_units > balance:
-                        db.rollback()
-                        return _response_error("Insufficient available ZRL balance", 402)
-                    _ledger_entry(db, user["id"], "farm_lock", -principal_units, f"farm-lock:{farm_id}")
-                else:
-                    account = db.execute(
-                        "SELECT sol_lamports FROM wallet_accounts WHERE telegram_id = ?",
-                        (user["id"],),
-                    ).fetchone()
-                    if principal_lamports > account["sol_lamports"]:
-                        db.rollback()
-                        return _response_error("Insufficient verified SOL deposit balance", 402)
-                    db.execute(
-                        "UPDATE wallet_accounts SET sol_lamports = sol_lamports - ? WHERE telegram_id = ?",
-                        (principal_lamports, user["id"]),
-                    )
-                db.execute(
-                    """INSERT INTO wallet_farms
-                       (farm_id, telegram_id, asset, principal_units, principal_lamports,
-                        daily_rate, start_time, end_time)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (farm_id, user["id"], asset, principal_units, principal_lamports,
-                     daily_rate, now, now + total_days * 86400),
-                )
-                db.commit()
-            return jsonify({
-                "success": True, "farmId": farm_id, "asset": asset,
-                "amount": float(amount), "dailyRate": daily_rate,
-                "startTime": now * 1000, "endTime": (now + total_days * 86400) * 1000,
-            })
+            authenticated_user(_json_body())
+            return _response_error("Farming has been discontinued. Check Wallet for principal returns.", 410)
         except PermissionError as exc:
             return _response_error(str(exc), 401)
-        except Exception:
-            app.logger.exception("farm opening failed")
-            return _response_error("Could not start farming deposit", 503)
 
     @bp.post("/wallet/farms/claim")
     def farm_claim():
         try:
-            data = _json_body()
-            user = authenticated_user(data)
-            farm_id = str(data.get("farmId", ""))
-            now = _utc_now()
-            with _connect(db_path) as db:
-                db.execute("BEGIN IMMEDIATE")
-                farm = db.execute(
-                    "SELECT * FROM wallet_farms WHERE farm_id = ? AND telegram_id = ? AND status = 'active'",
-                    (farm_id, user["id"]),
-                ).fetchone()
-                if not farm:
-                    db.rollback()
-                    return _response_error("Active farming deposit not found", 404)
-                elapsed_days = max(0, min(now, farm["end_time"]) - farm["start_time"]) / 86400
-                principal = farm["principal_units"] / ZRL_SCALE if farm["asset"] == "zrl" else farm["principal_lamports"] / 1_000_000_000
-                total_due = int(principal * farm["daily_rate"] * elapsed_days * ZRL_SCALE)
-                reward = max(0, total_due - int(farm["claimed_units"]))
-                if reward:
-                    _ledger_entry(db, user["id"], "farm_yield", reward, f"farm-yield:{farm_id}:{total_due}")
-                mature = now >= farm["end_time"]
-                if mature:
-                    if farm["asset"] == "zrl":
-                        _ledger_entry(db, user["id"], "farm_principal_return", int(farm["principal_units"]), f"farm-return:{farm_id}")
-                    else:
-                        db.execute(
-                            "UPDATE wallet_accounts SET sol_lamports = sol_lamports + ? WHERE telegram_id = ?",
-                            (farm["principal_lamports"], user["id"]),
-                        )
-                    db.execute("UPDATE wallet_farms SET status = 'completed', claimed_units = ? WHERE farm_id = ?", (total_due, farm_id))
-                else:
-                    db.execute("UPDATE wallet_farms SET claimed_units = ? WHERE farm_id = ?", (total_due, farm_id))
-                balance = _balance_units(db, user["id"])
-                sol_balance = db.execute(
-                    "SELECT sol_lamports FROM wallet_accounts WHERE telegram_id = ?",
-                    (user["id"],),
-                ).fetchone()["sol_lamports"]
-                db.commit()
-            return jsonify({
-                "success": True, "reward": _zrl(reward), "mature": mature,
-                "returnedPrincipal": float(principal) if mature else 0,
-                "asset": farm["asset"], "availableZrl": _zrl(balance),
-                "gameSolBalance": sol_balance / 1_000_000_000,
-            })
+            authenticated_user(_json_body())
+            return _response_error("Farming has been discontinued. No new yield is available.", 410)
         except PermissionError as exc:
             return _response_error(str(exc), 401)
-        except Exception:
-            app.logger.exception("farm claim failed")
-            return _response_error("Farm reward could not be claimed", 503)
 
     @bp.post("/wallet/run/claim")
     def run_claim():
@@ -2316,3 +2216,6 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
                              _ensure_account, _ledger_entry, admin_telegram_id, ZRL_SCALE)
     register_mobile_routes(app, db_path, _connect, authenticated_user,
                            _create_wallet_challenge, _verify_phantom_signature)
+    # Recovery schema must exist before reconciling previously approved archives.
+    # This completes before the web server accepts requests.
+    retire_farming(db_path, _connect, _ledger_entry)

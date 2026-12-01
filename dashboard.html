@@ -2088,6 +2088,9 @@
         #farming-modal .modal-content {
             border-color: rgba(197,255,86,0.3) !important;
         }
+        #farming-modal {
+            display: none !important;
+        }
 
         #leaderboard-modal .modal-content {
             border-color: rgba(242,196,108,0.3) !important;
@@ -2393,83 +2396,6 @@ on>
         </div>
     </div>
 
-    <!-- FARMING MODAL -->
-    <div class="modal-overlay" id="farming-modal">
-        <div class="modal-content" style="background: linear-gradient(135deg, #15171e 0%, #1a221e 100%); border-top: 2px solid #14f195;">
-            <div class="modal-header" style="margin-bottom: 8px;">
-                <span class="modal-title" id="farming-hub-title" style="color: #14f195; font-size: 17px;">🌾 Solana & ZRL Farming</span>
-                <button class="close-modal" onclick="closeFarmingModal()">&times;</button>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #11141d; padding: 3px; border-radius: 12px; margin-bottom: 10px; border: 1px solid #2d3748;">
-                <button class="claim-btn" id="farm-tab-sol" onclick="switchFarmingAsset('sol')" style="padding: 7px; font-size: 12px; background: #14f195; color: #000; font-weight: 800;">Solana Balance</button>
-                <button class="claim-btn" id="farm-tab-zrl" onclick="switchFarmingAsset('zrl')" style="padding: 7px; font-size: 12px; background: transparent; color: #8a8d98; font-weight: 700;">ZRL Pool (0.5x)</button>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-                <div class="farm-plan-card" id="plan-card-1" onclick="selectFarmingPlan(1)">
-                    <div style="font-size: 10px; color: #8a8d98; font-weight: 700;">1 MONTH</div>
-                    <div style="font-size: 15px; font-weight: 900; color: #fff; margin: 2px 0;" id="rate-1m">8.33% <span style="font-size: 10px; color: #14f195;">Total</span></div>
-                    <div style="font-size: 9px; color: #a8f07a;">~0.28% / day</div>
-                </div>
-
-                <div class="farm-plan-card" id="plan-card-3" onclick="selectFarmingPlan(3)">
-                    <div style="font-size: 10px; color: #8a8d98; font-weight: 700;">3 MONTHS</div>
-                    <div style="font-size: 15px; font-weight: 900; color: #fff; margin: 2px 0;" id="rate-3m">25% <span style="font-size: 10px; color: #14f195;">Total</span></div>
-                    <div style="font-size: 9px; color: #a8f07a;">~0.28% / day</div>
-                </div>
-
-                <div class="farm-plan-card" id="plan-card-6" onclick="selectFarmingPlan(6)">
-                    <div style="font-size: 10px; color: #8a8d98; font-weight: 700;">6 MONTHS</div>
-                    <div style="font-size: 15px; font-weight: 900; color: #fff; margin: 2px 0;" id="rate-6m">50% <span style="font-size: 10px; color: #14f195;">Total</span></div>
-                    <div style="font-size: 9px; color: #a8f07a;">~0.28% / day</div>
-                </div>
-
-                <div class="farm-plan-card" id="plan-card-12" onclick="selectFarmingPlan(12)">
-                    <div style="font-size: 10px; color: #14f195; font-weight: 800;">👑 12 MONTHS</div>
-                    <div style="font-size: 15px; font-weight: 900; color: #14f195; margin: 2px 0;" id="rate-12m">100% <span style="font-size: 10px; color: #fff;">Total</span></div>
-                    <div style="font-size: 9px; color: #a8f07a;">Max ZRL Yield</div>
-                </div>
-
-                <div class="farm-plan-card selected" id="plan-card-300" onclick="selectFarmingPlan(300)" style="grid-column: span 2;">
-                    <div style="font-size: 10px; color: #f59e0b; font-weight: 800;">🔥 300% APY SUPER YIELD (MAX 10 SOL)</div>
-                    <div style="font-size: 16px; font-weight: 900; color: #f59e0b; margin: 2px 0;">300% <span style="font-size: 11px; color: #fff;">Total (3M ZRL / SOL)</span></div>
-                    <div style="font-size: 9px; color: #a8f07a;">~0.82% / day (~8,219 ZRL/day for 10 SOL)</div>
-                </div>
-            </div>
-
-            <div class="custom-input-group" style="margin-bottom: 6px;">
-                <label style="font-size: 11px; color: #14f195; font-weight: 700;" id="farming-input-label">Amount to Lock (Max 10 SOL):</label>
-                <input type="number" id="farming-amount-input" class="custom-input-field" placeholder="e.g. 1" step="0.001" max="10" oninput="calculateFarmingEstimation()" />
-            </div>
-
-            <div id="farming-calc-box" style="background: rgba(20, 241, 149, 0.08); border: 1px dashed rgba(20, 241, 149, 0.4); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <div style="font-size: 10px; color: #8a8d98; font-weight: 700;">ESTIMATED YIELD:</div>
-                    <div style="font-size: 13px; color: #14f195; font-weight: 800;" id="calc-per-day-text">+0.00 ZRL / day</div>
-                </div>
-                <div style="text-align: right;">
-                    <div style="font-size: 10px; color: #8a8d98; font-weight: 700;">TOTAL REWARD:</div>
-                    <div style="font-size: 13px; color: #a8f07a; font-weight: 800;" id="calc-total-text">0.00 ZRL</div>
-                </div>
-            </div>
-
-            <button class="claim-btn" style="width: 100%; background: #14f195; color: #000; font-weight: 800; padding: 12px; margin-bottom: 14px;" onclick="confirmFarmingDeposit()">
-                Deposit & Start Farming 🚀
-            </button>
-
-            <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;">
-                <div style="font-size: 13px; font-weight: 800; color: #fff; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
-                    <span>📦 Verified Active Farming Deposits</span>
-                    <span style="font-size: 11px; color: #14f195;" id="active-farms-count">0 active</span>
-                </div>
-                <div id="farming-deposits-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto;">
-                    <div style="text-align: center; color: #8a8d98; font-size: 12px; padding: 15px;">No verified active farming deposits yet.</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- CASINO / ARCADE MODAL -->
     <div class="modal-overlay" id="fortune-modal">
         <div class="modal-content" style="text-align: center; background: radial-gradient(circle, #1a202c 0%, #0d0f17 100%); border-top: 2px solid #f59e0b; max-width: 400px; padding: 20px 16px 30px 16px;">
@@ -2677,6 +2603,11 @@ on>
             <div id="wallet-modal-body">
                 <div id="wallet-trusted-destination" role="status" style="font-size:11px;line-height:1.5;color:#b5bdad;margin:10px 0;"></div>
                 <div id="wallet-withdrawal-status" role="status" style="font-size:11px;line-height:1.5;color:#b5bdad;margin:10px 0;"></div>
+                <section aria-labelledby="farming-retirement-title" style="margin:16px 0;padding:14px;border:1px solid #a8f07a40;border-radius:16px;background:#101910;">
+                    <h3 id="farming-retirement-title" style="margin:0 0 8px;font-size:16px;">Farming discontinued</h3>
+                    <p id="farming-retirement-status" role="status" style="font-size:12px;line-height:1.5;color:#b5bdad;">Loading principal return status…</p>
+                    <p style="font-size:11px;line-height:1.5;color:#b5bdad;">Returned principal is already included in your available balances, not an additional reward. Old device-only farming archives remain available for owner-approved recovery; they are not automatically verified deposits. Previously paid rewards are unchanged.</p>
+                </section>
                 <div id="pending-withdrawals"></div>
                 <section id="wallet-balances-panel" aria-label="Wallet balances">
                     <div class="wallet-balances-heading">
@@ -2733,7 +2664,7 @@ on>
                     <div class="affiliate-hero">
                         <span class="affiliate-section-label">Grow together</span>
                         <h2 id="affiliate-title">Partner<br /><span>program.</span></h2>
-                        <p class="affiliate-hero-copy">Earn a share of eligible running, daily activity, farm-yield and Mystery Box rewards. Commissions go straight to your main ZRL balance.</p>
+                        <p class="affiliate-hero-copy">Earn a share of eligible running, daily activity and Mystery Box rewards. Commissions go straight to your main ZRL balance.</p>
                         <div class="affiliate-orbit" aria-hidden="true">ZRL</div>
                     </div>
 
@@ -3328,10 +3259,6 @@ on>
         <div class="nav-item" id="nav-wallet">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>
             Wallet
-        </div>
-        <div class="nav-item" id="nav-farming" onclick="openFarmingModal()">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-            Farm
         </div>
         <div class="nav-item" id="nav-fortune" onclick="openFortuneModal()">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10z"></path><circle cx="12" cy="12" r="3"></circle></svg>
@@ -4808,334 +4735,33 @@ on>
             );
         }
 
-        let currentFarmingAsset = 'sol';
-        let selectedFarmingMonths = 300;
-
+        // Compatibility entry points for old callers; no deposits or local credits.
         window.openFarmingModal = function() {
-            triggerHaptic('light');
-            playSound('click');
-            selectFarmingPlan(300);
-            renderFarmingDeposits();
-            document.getElementById('farming-modal').style.display = 'flex';
+            tg.showAlert('Farming has been discontinued. Open Wallet to review principal returns.');
         }
 
         window.closeFarmingModal = function() {
-            triggerHaptic('light');
-            document.getElementById('farming-modal').style.display = 'none';
-        }
-
-        window.switchFarmingAsset = function(asset) {
-            triggerHaptic('selection');
-            playSound('click');
-            currentFarmingAsset = asset;
-
-            const btnSol = document.getElementById('farm-tab-sol');
-            const btnZrl = document.getElementById('farm-tab-zrl');
-            const titleEl = document.getElementById('farming-hub-title');
-            const inputLabel = document.getElementById('farming-input-label');
-
-            if (asset === 'sol') {
-                btnSol.style.background = '#14f195';
-                btnSol.style.color = '#000';
-                btnSol.style.fontWeight = '800';
-
-                btnZrl.style.background = 'transparent';
-                btnZrl.style.color = '#8a8d98';
-                btnZrl.style.fontWeight = '700';
-
-                titleEl.innerText = '🌾 Solana & ZRL Farming';
-                inputLabel.innerText = 'Amount to Lock (Max 10 SOL):';
-                document.getElementById('farming-amount-input').max = 10;
-            } else {
-                btnZrl.style.background = '#a8f07a';
-                btnZrl.style.color = '#000';
-                btnZrl.style.fontWeight = '800';
-
-                btnSol.style.background = 'transparent';
-                btnSol.style.color = '#8a8d98';
-                btnSol.style.fontWeight = '700';
-
-                titleEl.innerText = '🌾 ZRL Token Farming (0.5x Yield)';
-                inputLabel.innerText = 'Amount to Lock (Max 1,000,000 ZRL):';
-                document.getElementById('farming-amount-input').max = 1000000;
-            }
-            calculateFarmingEstimation();
-        }
-
-        window.selectFarmingPlan = function(months) {
-            triggerHaptic('light');
-            playSound('click');
-            selectedFarmingMonths = months;
-
-            [1, 3, 6, 12, 300].forEach(m => {
-                const card = document.getElementById(`plan-card-${m}`);
-                if (card) {
-                    if (m === months) {
-                        card.classList.add('selected');
-                    } else {
-                        card.classList.remove('selected');
-                    }
-                }
-            });
-            calculateFarmingEstimation();
-        }
-
-        function getPlanDailyRateMultiplier() {
-            if (currentFarmingAsset === 'sol') {
-                let totalTargetZrlPerSol = 100000;
-                let totalDays = selectedFarmingMonths === 300 ? 365 : selectedFarmingMonths * 30;
-
-                if (selectedFarmingMonths === 300) {
-                    totalTargetZrlPerSol = 300000;
-                    totalDays = 365;
-                } else if (selectedFarmingMonths === 12) {
-                    totalTargetZrlPerSol = 100000;
-                } else if (selectedFarmingMonths === 6) {
-                    totalTargetZrlPerSol = 50000;
-                } else if (selectedFarmingMonths === 3) {
-                    totalTargetZrlPerSol = 25000;
-                } else if (selectedFarmingMonths === 1) {
-                    totalTargetZrlPerSol = 8333.33;
-                }
-                return { dailyRate: totalTargetZrlPerSol / totalDays, totalDays };
-            } else {
-                let dailyRate = 0.001;
-                if (selectedFarmingMonths === 3) dailyRate = 0.004;
-                else if (selectedFarmingMonths === 6) dailyRate = 0.007;
-                else if (selectedFarmingMonths === 12) dailyRate = 0.013;
-                dailyRate *= 0.5;
-                const totalDays = (selectedFarmingMonths === 300 ? 12 : selectedFarmingMonths) * 30;
-                return { dailyRate, totalDays };
-            }
-        }
-
-        window.calculateFarmingEstimation = function() {
-            const amountInput = document.getElementById('farming-amount-input');
-            const amount = parseFloat(amountInput.value) || 0;
-
-            const { dailyRate, totalDays } = getPlanDailyRateMultiplier();
-            const perDayZrl = amount * dailyRate;
-            const totalZrl = perDayZrl * totalDays;
-
-            document.getElementById('calc-per-day-text').innerText = `+${perDayZrl.toFixed(2)} ZRL / day`;
-            document.getElementById('calc-total-text').innerText = `${totalZrl.toFixed(2)} ZRL`;
+            window.legacyFarmReview?.render();
         }
 
         function legacyConfirmFarmingDeposit() {
-            const amountInput = document.getElementById('farming-amount-input');
-            const amount = parseFloat(amountInput.value);
-
-            if (isNaN(amount) || amount <= 0) {
-                triggerHaptic('error');
-                tg.showAlert('⚠ Please enter a valid amount to lock.');
-                return;
-            }
-
-            if (currentFarmingAsset === 'sol' && amount > 10) {
-                triggerHaptic('error');
-                tg.showAlert('⚠ Maximum limit per farming deposit is 10 SOL.');
-                return;
-            }
-            if (currentFarmingAsset === 'zrl' && amount > 1000000) {
-                triggerHaptic('error');
-                tg.showAlert('⚠ Maximum limit per ZRL farming deposit is 1,000,000 ZRL.');
-                return;
-            }
-
-            const effectiveSolBalance = poolDeposit + casinoTotalWon - totalCasinoTurnover;
-            if (currentFarmingAsset === 'sol' && effectiveSolBalance < amount) {
-                triggerHaptic('error');
-                tg.showAlert(`❌ Insufficient SOL pool balance!\n\nAvailable: ${Math.max(0, effectiveSolBalance).toFixed(4)} SOL.`);
-                return;
-            }
-
-            if (currentFarmingAsset === 'zrl' && totalBalance < amount) {
-                triggerHaptic('error');
-                tg.showAlert(`❌ Insufficient ZRL balance! You have ${totalBalance.toFixed(2)} ZRL.`);
-                return;
-            }
-
-            if (currentFarmingAsset === 'sol') {
-                totalCasinoTurnover += amount;
-                reportCasinoAction(amount, 0); 
-                userRealDeposit = Math.max(0, userRealDeposit + amount);
-
-            }
-
-            const { dailyRate, totalDays } = getPlanDailyRateMultiplier();
-            const durationMs = totalDays * 24 * 60 * 60 * 1000;
-            const now = Date.now();
-
-            const newDeposit = {
-                id: 'farm_' + Date.now(),
-                asset: currentFarmingAsset,
-                amount: amount,
-                months: selectedFarmingMonths === 300 ? '300% (12m)' : selectedFarmingMonths,
-                dailyRate: dailyRate,
-                startTime: now,
-                endTime: now + durationMs,
-                claimedReward: 0
-            };
-
-            activeFarms.push(newDeposit);
-            saveFarms();
-            saveData();
-            updateUI();
-            renderFarmingDeposits();
-            amountInput.value = '';
-            calculateFarmingEstimation();
-
-            triggerHaptic('success');
-            playSound('success');
-            tg.showAlert(`🌾 Success!\n\nLocked ${amount} ${currentFarmingAsset.toUpperCase()} under selected yield plan!`);
+            return tg.showAlert('Farming has been discontinued.');
         }
 
         window.confirmFarmingDeposit = async function() {
-            const amountInput = document.getElementById('farming-amount-input');
-            const amount = Number(amountInput.value);
-            if (!Number.isFinite(amount) || amount <= 0) {
-                tg.showAlert('Enter a valid amount to lock.');
-                return;
-            }
-            try {
-                const result = await window.secureWallet.request('/wallet/farms/open', {
-                    asset: currentFarmingAsset,
-                    amount,
-                    months: selectedFarmingMonths,
-                });
-                window.secureWallet.applyResult(result);
-                await window.secureWallet.refresh();
-                saveData();
-                updateUI();
-                renderFarmingDeposits();
-                amountInput.value = '';
-                calculateFarmingEstimation();
-                closeFarmingModal();
-                tg.showAlert(`Locked ${amount} ${currentFarmingAsset.toUpperCase()} in the verified farming ledger.`);
-            } catch (error) {
-                tg.showAlert(error.message);
-            }
-        }
-
-        function saveFarms() {
-            localStorage.setItem(STORAGE_PREFIX + 'active_farms', JSON.stringify(activeFarms));
-        }
-
-        function calculateFarmRewards(farm) {
-            const now = Date.now();
-            const elapsedMs = Math.max(0, Math.min(now, farm.endTime) - farm.startTime);
-            const elapsedDays = elapsedMs / (1000 * 60 * 60 * 24);
-            const totalEarned = farm.amount * farm.dailyRate * elapsedDays;
-            return Math.max(0, totalEarned - farm.claimedReward);
+            return tg.showAlert('Farming has been discontinued. Open Wallet to review principal returns.');
         }
 
         window.renderFarmingDeposits = function() {
             window.legacyFarmReview?.render();
-            const container = document.getElementById('farming-deposits-list');
-            const countEl = document.getElementById('active-farms-count');
-
-            if (!verifiedFarmsLoaded) {
-                countEl.innerText = 'Not loaded';
-                container.innerHTML = '<div style="text-align:center;color:#8a8d98;font-size:12px;padding:15px;">Verified farms have not loaded yet. Reopen Wallet to retry. Saved local records are shown separately below.</div>';
-                return;
-            }
-            countEl.innerText = `${activeFarms.length} active`;
-
-            if (activeFarms.length === 0) {
-                container.innerHTML = `<div style="text-align: center; color: #8a8d98; font-size: 12px; padding: 15px;">No verified active farming deposits yet.</div>`;
-                return;
-            }
-
-            container.innerHTML = '';
-            activeFarms.forEach((farm) => {
-                const now = Date.now();
-                const timeLeft = farm.endTime - now;
-                const isUnlocked = timeLeft <= 0;
-                const currentReward = calculateFarmRewards(farm);
-
-                let timeStr = "";
-                if (isUnlocked) {
-                    timeStr = "<span style='color: #14f195; font-weight: 800;'>Unlocked ✅</span>";
-                } else {
-                    const days = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
-                    const hours = Math.floor((timeLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                    const mins = Math.floor((timeLeft % (1000 * 60 * 60)) / (1000 * 60));
-                    const secs = Math.floor((timeLeft % (1000 * 60 * 60)) / 1000);
-                    timeStr = `<span style='color: #f59e0b;'>⏳ ${days}d ${hours}h ${mins}m ${secs}s</span>`;
-                }
-
-                const card = document.createElement('div');
-                card.style.cssText = `
-                    background: #181b24;
-                    border: 1px solid ${isUnlocked ? '#14f195' : '#282d3d'};
-                    border-radius: 14px;
-                    padding: 10px 12px;
-                    display: flex;
-                    flex-direction: column;
-                    gap: 6px;
-                `;
-                card.innerHTML = `
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 13px; font-weight: 800; color: #fff;">${farm.amount} ${farm.asset.toUpperCase()} (${farm.months}m Pool)</span>
-                        <span style="font-size: 11px;">${timeStr}</span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #8a8d98;">
-                        <span>Earned: <strong style="color: #a8f07a;">+${currentReward.toFixed(4)} ZRL</strong></span>
-                        <button class="claim-btn" onclick="claimOrWithdrawFarm('${farm.id}')" style="padding: 5px 10px; font-size: 11px; background: ${isUnlocked ? '#14f195' : '#a8f07a'}; color: #000; font-weight: 800;">
-                            ${isUnlocked ? 'Claim & Withdraw 🚀' : 'Claim Yield'}
-                        </button>
-                    </div>
-                `;
-                container.appendChild(card);
-            });
         }
 
         function legacyClaimOrWithdrawFarm(farmId) {
-            triggerHaptic('medium');
-            playSound('coin');
-
-            const farmIndex = activeFarms.findIndex(f => f.id === farmId);
-            if (farmIndex === -1) return;
-
-            const farm = activeFarms[farmIndex];
-            const now = Date.now();
-            const isUnlocked = now >= farm.endTime;
-            const currentReward = calculateFarmRewards(farm);
-
-            if (currentReward > 0) farm.claimedReward += currentReward;
-
-            if (isUnlocked) {
-                if (farm.asset === 'sol') {
-                    totalCasinoTurnover = Math.max(0, totalCasinoTurnover - farm.amount);
-                    reportCasinoAction(-farm.amount, 0);
-                }
-                activeFarms.splice(farmIndex, 1);
-                tg.showAlert(`🎉 Deposit Unlocked!\n\nYour initial deposit (${farm.amount} ${farm.asset.toUpperCase()}) and rewards have been credited!`);
-            } else {
-                tg.showAlert(`🎁 Reward Claimed!\n\n+${currentReward.toFixed(2)} ZRL credited to your balance.`);
-            }
-
-            saveFarms();
-            saveData();
-            updateUI();
-            renderFarmingDeposits();
+            return tg.showAlert('Farming has been discontinued.');
         }
 
         window.claimOrWithdrawFarm = async function(farmId) {
-            try {
-                const result = await window.secureWallet.request('/wallet/farms/claim', { farmId });
-                window.secureWallet.applyResult(result);
-                await window.secureWallet.refresh();
-                updateUI();
-                renderFarmingDeposits();
-                if (result.mature) {
-                    tg.showAlert(`Deposit matured. Returned principal: ${result.returnedPrincipal} ${result.asset.toUpperCase()} and credited ${result.reward} ZRL yield.`);
-                } else {
-                    tg.showAlert(`Claimed ${result.reward} ZRL farming yield.`);
-                }
-            } catch (error) {
-                tg.showAlert(error.message);
-            }
+            tg.showAlert('Farming has been discontinued. Open Wallet to review principal returns.');
         }
 
         const wheelSectors = [
@@ -6732,13 +6358,12 @@ on>
         updateCheckinUI();
         updateEnergyUI();
         updateUI();
-        calculateFarmingEstimation();
 
         if (username) setTimeout(syncStatsToServer, 1500);
     </script>
-    <script src="./legacy-farms.js?v=english-ui-3"></script>
+    <script src="./legacy-farms.js?v=farming-retired-1"></script>
     <script src="./recovery-actions.js?v=english-ui-3"></script>
-    <script src="./wallet.js?v=telegram-profile-restore-1"></script>
+    <script src="./wallet.js?v=farming-retired-1"></script>
     <script src="./community-feed.js?v=zeronet-claim-nonblocking-v2"></script>
     <script src="./social-chat.js?v=zeronet-single-entry-v1"></script>
 </body>

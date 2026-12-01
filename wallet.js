@@ -98,6 +98,17 @@
         window.legacyRecovery?.setState(nextState);
         window.recoveryActions?.setState(nextState);
         window.legacyFarmReview?.setState(nextState);
+        const farmingStatus = byId('farming-retirement-status');
+        if (farmingStatus) {
+            const retirement = nextState.farmingRetirement;
+            farmingStatus.textContent = retirement?.enabled === false
+                ? `${retirement.closedCount} verified position(s) closed. Principal returned: ${Number(retirement.returnedZrl).toLocaleString('en-US', { maximumFractionDigits: 6 })} ZRL and ${Number(retirement.returnedSol).toLocaleString('en-US', { maximumFractionDigits: 9 })} SOL. No new deposits or yield are available.`
+                : 'Principal return status is unavailable. Refresh Wallet; do not create another farming deposit.';
+            if (retirement?.adminReport) {
+                const report = retirement.adminReport;
+                farmingStatus.textContent += ` Owner report — all players: ${report.closedPositions} verified positions closed; credited ${report.creditedZrl} ZRL and ${report.creditedSol} SOL. ${report.pendingArchivePlayers} player archive(s) still require review. Device-only records not yet uploaded are not included.`;
+            }
+        }
         const address = nextState.walletAddress || '';
         renderWithdrawalControls();
         const trustedDestination = byId('wallet-trusted-destination');
@@ -427,6 +438,8 @@
                 stateOwner = '';
                 byId('withdrawal-history')?.replaceChildren();
                 byId('pending-withdrawals')?.replaceChildren();
+                const farmingStatus = byId('farming-retirement-status');
+                if (farmingStatus) farmingStatus.textContent = 'Principal return status is unavailable. Refresh Wallet.';
             }
             renderWithdrawalControls();
             const label = byId('wallet-withdrawal-status');
