@@ -10,6 +10,7 @@ import re
 import secrets
 import sqlite3
 import time
+import threading
 import requests
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
@@ -26,6 +27,12 @@ from community_feed import register_community_routes
 from social_chat import register_social_routes
 from account_profile import account_profile
 from farming_retirement import retire_farming, retirement_state, RELEASE as FARMING_RELEASE
+from marathon_prizes import (
+    COMPETITION_ID as MARATHON_COMPETITION_ID,
+    START_DATE as MARATHON_START_DATE,
+    END_DATE as MARATHON_END_DATE,
+    calculate_marathon_prizes,
+)
 
 
 ZRL_DECIMALS = 6
@@ -512,7 +519,9 @@ def _create_wallet_challenge(db, telegram_id, address, purpose, amount_units=Non
     return {"nonce": nonce, "message": message, "expiresAt": expiry}
 
 
-def register_wallet_routes(app, data_dir, admin_telegram_id=None):
+def register_wallet_routes(
+    app, data_dir, admin_telegram_id=None, marathon_roster_provider=None
+):
     db_path = os.path.join(data_dir, "wallet_ledger.sqlite3")
     _init_db(db_path)
     merchant = MerchantPayments(
@@ -525,6 +534,8 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
         ZRL_SCALE, DAILY_WITHDRAW_CAP, SHARED_POOL_WALLET,
     )
     bp = Blueprint("zerolife_wallet", __name__)
+    marathon_previews = {}
+    marathon_preview_lock = threading.Lock()
 
     @bp.after_request
     def wallet_release_header(response):
@@ -534,10 +545,96 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
         response.headers["X-Zer0Life-Boots-Pay"] = "solana-pay-hidden-invoices-1"
         response.headers["X-Zer0Life-Withdrawals"] = "receipts-rate-limit-retry-1"
         response.headers["X-Zer0Life-Farming"] = FARMING_RELEASE
+        response.headers["X-Zer0Life-Marathon-Payout"] = "server-preview-v1"
         return response
 
     def authenticated_user(data):
         return _verify_telegram_init_data(data.get("initData"))
+
+    def get_marathon_snapshot(competition_id):
+        if competition_id != MARATHON_COMPETITION_ID:
+            raise ValueError("Only the November 7–December 6 marathon can be paid")
+        if not callable(marathon_roster_provider):
+            raise RuntimeError("Server marathon results are unavailable")
+        snapshot = marathon_roster_provider(MARATHON_START_DATE, MARATHON_END_DATE)
+        if not isinstance(snapshot, list):
+            raise RuntimeError("Server marathon results are invalid")
+        allocation = calculate_marathon_prizes(snapshot)
+        return snapshot, allocation
+
+    def _marathon_snapshot_digest(snapshot):
+        encoded = json.dumps(
+            snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    def _marathon_response_payouts(allocation):
+        return [{
+            "telegramId": row["telegramId"],
+            "name": row["name"],
+            "competitionDistanceKm": row["competitionDistanceKm"],
+            "rankStart": row["rankStart"],
+            "rankEnd": row["rankEnd"],
+            "fixedPrizeZrl": _zrl(row["fixedPrizeUnits"]),
+            "sharedPrizeZrl": _zrl(row["sharedPrizeUnits"]),
+            "totalZrl": _zrl(row["totalPrizeUnits"]),
+        } for row in allocation["payouts"]]
+
+    @bp.post("/wallet/admin/marathon-payout-preview")
+    def admin_marathon_payout_preview():
+        try:
+            data = _json_body()
+            admin = authenticated_user(data)
+            if not admin_telegram_id or admin["id"] != str(admin_telegram_id):
+                return _response_error("Administrator access required", 403)
+            competition_id = str(data.get("competitionId", ""))
+            if competition_id != MARATHON_COMPETITION_ID:
+                return _response_error("Only the selected November marathon is supported", 400)
+            end_date = datetime.strptime(MARATHON_END_DATE, "%Y-%m-%d").date()
+            if datetime.now(timezone.utc).date() <= end_date:
+                return _response_error("The marathon is not complete yet", 409)
+
+            snapshot, allocation = get_marathon_snapshot(competition_id)
+            preview_id = secrets.token_urlsafe(24)
+            now = _utc_now()
+            digest = _marathon_snapshot_digest(snapshot)
+            with marathon_preview_lock:
+                expired = [
+                    key for key, item in marathon_previews.items()
+                    if item["expiresAt"] <= now
+                ]
+                for key in expired:
+                    marathon_previews.pop(key, None)
+                marathon_previews[preview_id] = {
+                    "adminId": admin["id"],
+                    "competitionId": competition_id,
+                    "snapshotDigest": digest,
+                    "expiresAt": now + 300,
+                }
+
+            return jsonify({
+                "success": True,
+                "dryRun": True,
+                "previewId": preview_id,
+                "expiresAt": now + 300,
+                "competitionId": competition_id,
+                "startDate": MARATHON_START_DATE,
+                "endDate": MARATHON_END_DATE,
+                "participantCount": len(snapshot),
+                "totalZrl": _zrl(allocation["totalPrizeUnits"]),
+                "unallocatedFixedPrizeZrl": _zrl(
+                    allocation["unallocatedFixedPrizeUnits"]
+                ),
+                "payouts": _marathon_response_payouts(allocation),
+            })
+        except PermissionError as exc:
+            return _response_error(str(exc), 401)
+        except ValueError as exc:
+            return _response_error(str(exc), 400)
+        except Exception:
+            app.logger.exception("Marathon payout preview failed")
+            return _response_error("Marathon preview is unavailable; no credits were made", 503)
 
     @bp.post("/wallet/admin/marathon-payout")
     def admin_marathon_payout():
@@ -548,86 +645,122 @@ def register_wallet_routes(app, data_dir, admin_telegram_id=None):
                 return _response_error("Administrator access required", 403)
 
             competition_id = str(data.get("competitionId", ""))
-            if not re.fullmatch(r"[A-Za-z0-9_-]{3,64}", competition_id):
-                return _response_error("Invalid competition ID", 400)
-            payouts = data.get("payouts")
-            if not isinstance(payouts, list) or not payouts or len(payouts) > 500:
-                return _response_error("Provide between 1 and 500 participant payouts", 400)
+            preview_id = str(data.get("previewId", ""))
+            if (
+                competition_id != MARATHON_COMPETITION_ID
+                or not preview_id
+                or data.get("confirm") is not True
+            ):
+                return _response_error(
+                    "A fresh preview and explicit confirmation are required", 400
+                )
+            with marathon_preview_lock:
+                preview = marathon_previews.get(preview_id)
+            if not preview:
+                return _response_error("Preview expired or not found; preview again", 409)
+            if (
+                preview["adminId"] != admin["id"]
+                or preview["competitionId"] != competition_id
+                or preview["expiresAt"] <= _utc_now()
+            ):
+                return _response_error("Preview expired or not valid for this account", 409)
 
-            prepared = []
-            seen_ids = set()
-            seen_ranks = set()
-            for item in payouts:
-                if not isinstance(item, dict):
-                    return _response_error("Invalid payout entry", 400)
-                telegram_id = str(item.get("telegramId", "")).strip()
-                if not telegram_id.isdigit() or len(telegram_id) > 24 or telegram_id in seen_ids:
-                    return _response_error("Invalid or duplicate participant Telegram ID", 400)
-                try:
-                    rank = int(item.get("rank"))
-                except (TypeError, ValueError):
-                    return _response_error("Invalid participant rank", 400)
-                if rank < 1 or rank > 500 or rank in seen_ranks:
-                    return _response_error("Invalid or duplicate participant rank", 400)
-                if rank == 1:
-                    amount = 500_000
-                elif rank == 2:
-                    amount = 300_000
-                elif rank == 3:
-                    amount = 200_000
-                else:
-                    amount = 10_000
-                bonus = 200_000 if item.get("sidneyBonus") is True and rank == 1 else 0
-                prepared.append({
-                    "telegramId": telegram_id,
-                    "rank": rank,
-                    "amount": amount,
-                    "bonus": bonus,
-                })
-                seen_ids.add(telegram_id)
-                seen_ranks.add(rank)
-
-            preview = [{
-                "telegramId": item["telegramId"],
-                "rank": item["rank"],
-                "prizeZrl": item["amount"],
-                "bonusZrl": item["bonus"],
-                "totalZrl": item["amount"] + item["bonus"],
-            } for item in prepared]
-            if data.get("dryRun", True) is not False:
-                return jsonify({"success": True, "dryRun": True, "payouts": preview,
-                                "totalZrl": sum(x["totalZrl"] for x in preview)})
+            snapshot, allocation = get_marathon_snapshot(competition_id)
+            if _marathon_snapshot_digest(snapshot) != preview["snapshotDigest"]:
+                with marathon_preview_lock:
+                    marathon_previews.pop(preview_id, None)
+                return _response_error(
+                    "Marathon results changed; review a fresh preview before paying", 409
+                )
+            if allocation["unallocatedFixedPrizeUnits"] > 0:
+                return _response_error(
+                    "Some top-five prizes have no eligible runner; agree on their handling before paying",
+                    409,
+                )
 
             credited = []
             with _connect(db_path) as db:
                 db.execute("BEGIN IMMEDIATE")
                 try:
-                    for item in prepared:
-                        _ensure_account(db, item["telegramId"])
-                        prize_event = f"marathon:{competition_id}:rank:{item['rank']}:{item['telegramId']}"
-                        inserted = _ledger_entry(
-                            db, item["telegramId"], "marathon_prize",
-                            item["amount"] * ZRL_SCALE, prize_event,
+                    entries = []
+                    for item in allocation["payouts"]:
+                        entries.append((
+                            item,
+                            f"marathon:{competition_id}:shared:{item['telegramId']}",
+                            "marathon_shared_prize",
+                            item["sharedPrizeUnits"],
+                        ))
+                        if item["fixedPrizeUnits"]:
+                            entries.append((
+                                item,
+                                f"marathon:{competition_id}:fixed:{item['telegramId']}",
+                                "marathon_prize",
+                                item["fixedPrizeUnits"],
+                            ))
+                    all_event_ids = {event_id for _, event_id, _, _ in entries}
+                    existing_for_competition = {
+                        row["event_id"] for row in db.execute(
+                            "SELECT event_id FROM wallet_ledger WHERE event_id LIKE ?",
+                            (f"marathon:{competition_id}:%",),
+                        ).fetchall()
+                    }
+                    unknown_events = existing_for_competition - all_event_ids
+                    if unknown_events:
+                        db.rollback()
+                        return _response_error(
+                            "Existing marathon credits need reconciliation; no new credits were made",
+                            409,
                         )
-                        bonus_inserted = False
-                        if item["bonus"]:
-                            bonus_inserted = _ledger_entry(
-                                db, item["telegramId"], "marathon_bonus",
-                                item["bonus"] * ZRL_SCALE,
-                                f"marathon:{competition_id}:bonus:{item['telegramId']}",
-                            )
-                        credited.append({
-                            **item,
-                            "prizeCredited": inserted,
-                            "bonusCredited": bonus_inserted,
+                    existing = existing_for_competition
+                    if existing and existing != all_event_ids:
+                        db.rollback()
+                        return _response_error(
+                            "A partial payout already exists; no new credits were made", 409
+                        )
+                    if existing == all_event_ids:
+                        db.rollback()
+                        with marathon_preview_lock:
+                            marathon_previews.pop(preview_id, None)
+                        return jsonify({
+                            "success": True,
+                            "dryRun": False,
+                            "alreadyCredited": True,
+                            "competitionId": competition_id,
+                            "participantCount": len(snapshot),
+                            "totalZrl": _zrl(allocation["totalPrizeUnits"]),
+                            "payouts": _marathon_response_payouts(allocation),
                         })
+
+                    for item, event_id, source, units in entries:
+                        _ensure_account(db, item["telegramId"])
+                        inserted = _ledger_entry(
+                            db, item["telegramId"], source, units, event_id
+                        )
+                        if not inserted:
+                            raise RuntimeError("Marathon payout event changed during commit")
                     db.commit()
+                    credited = _marathon_response_payouts(allocation)
                 except Exception:
                     db.rollback()
                     raise
-            return jsonify({"success": True, "dryRun": False, "payouts": credited})
+            with marathon_preview_lock:
+                marathon_previews.pop(preview_id, None)
+            return jsonify({
+                "success": True,
+                "dryRun": False,
+                "alreadyCredited": False,
+                "competitionId": competition_id,
+                "participantCount": len(snapshot),
+                "totalZrl": _zrl(allocation["totalPrizeUnits"]),
+                "unallocatedFixedPrizeZrl": _zrl(
+                    allocation["unallocatedFixedPrizeUnits"]
+                ),
+                "payouts": credited,
+            })
         except PermissionError as exc:
             return _response_error(str(exc), 401)
+        except ValueError as exc:
+            return _response_error(str(exc), 400)
         except Exception:
             app.logger.exception("Marathon payout failed")
             return _response_error("Marathon payout failed; check server logs", 503)
