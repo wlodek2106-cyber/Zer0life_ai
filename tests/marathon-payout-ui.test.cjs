@@ -23,10 +23,17 @@ test('marathon payout review is present only for the authenticated admin UI', ()
 test('payout UI submits no client-calculated ranks and displays server amounts', () => {
     assert.match(adminScript, /\/wallet\/admin\/marathon-payout-preview/);
     assert.match(adminScript, /fixedPrizeZrl/);
+    assert.match(adminScript, /reallocatedFixedPrizeZrl/);
     assert.match(adminScript, /sharedPrizeZrl/);
     assert.match(adminScript, /previewId/);
     assert.doesNotMatch(adminScript, /lifetimeDistanceKm|sidneyBonus|rank:\s*index/);
     assert.doesNotMatch(adminScript, /payouts,\s*dryRun/);
+});
+
+test('the disabled PAY field explains when there are no eligible runners', () => {
+    assert.match(html, /id="marathon-admin-gate" hidden/);
+    assert.match(adminScript, /No positive-distance runners can receive the remaining fixed prizes/);
+    assert.match(adminScript, /No eligible runners/);
 });
 
 test('all inline app scripts compile', () => {

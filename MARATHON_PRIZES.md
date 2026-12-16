@@ -18,9 +18,11 @@ not rank by lifetime distance or by the current rolling leaderboard.
   go to ascending numeric Telegram IDs.
 - Distances and ties use the same 0.01 km precision shown by the marathon
   leaderboard.
-- If fewer than five eligible runners occupy all five paid places, the unused
-  fixed awards remain unallocated. The system blocks all credits until an
-  owner-approved rule resolves that amount.
+- Any fixed awards left after assigning occupied places are split equally
+  among all accounts with a positive marathon distance, including place-award
+  winners. Sub-unit remainders go to ascending numeric Telegram IDs.
+- If no account has a positive marathon distance, fixed awards remain
+  unallocated and the system blocks all credits.
 
 ## Review and credit safety
 

@@ -78,6 +78,10 @@ class MarathonPrizeCalculationTests(unittest.TestCase):
         self.assertEqual(by_id["5"]["fixedPrizeUnits"], 150_000 * marathon_prizes.ZRL_SCALE)
         self.assertEqual(by_id["6"]["fixedPrizeUnits"], 0)
         self.assertEqual(
+            sum(row["reallocatedFixedPrizeUnits"] for row in result["payouts"]),
+            0,
+        )
+        self.assertEqual(
             sum(row["sharedPrizeUnits"] for row in result["payouts"]),
             marathon_prizes.SHARED_POOL_ZRL * marathon_prizes.ZRL_SCALE,
         )
@@ -98,15 +102,66 @@ class MarathonPrizeCalculationTests(unittest.TestCase):
             ["10", "30", "20"],
         )
 
-    def test_unearned_top_five_prizes_remain_unallocated(self):
+    def test_unused_fixed_prizes_are_split_among_positive_distance_runners(self):
         result = marathon_prizes.calculate_marathon_prizes([
             participant(10, 5),
             participant(20, 0),
         ])
 
-        self.assertEqual(result["unallocatedFixedPrizeUnits"], 1_100_000 * marathon_prizes.ZRL_SCALE)
-        self.assertEqual(result["totalPrizeUnits"], 3_900_000 * marathon_prizes.ZRL_SCALE)
-        self.assertEqual(result["payouts"][1]["fixedPrizeUnits"], 0)
+        by_id = {row["telegramId"]: row for row in result["payouts"]}
+        self.assertEqual(result["unallocatedFixedPrizeUnits"], 0)
+        self.assertEqual(
+            by_id["10"]["reallocatedFixedPrizeUnits"],
+            1_100_000 * marathon_prizes.ZRL_SCALE,
+        )
+        self.assertEqual(by_id["20"]["fixedPrizeUnits"], 0)
+        self.assertEqual(by_id["20"]["reallocatedFixedPrizeUnits"], 0)
+        self.assertEqual(
+            result["totalPrizeUnits"],
+            marathon_prizes.PRIZE_POOL_ZRL * marathon_prizes.ZRL_SCALE,
+        )
+
+    def test_reallocation_rounding_is_exact_and_excludes_zero_distance_accounts(self):
+        result = marathon_prizes.calculate_marathon_prizes([
+            participant(30, 3),
+            participant(10, 2),
+            participant(20, 1),
+            participant(5, 0),
+        ])
+        by_id = {row["telegramId"]: row for row in result["payouts"]}
+        expected_total = 350_000 * marathon_prizes.ZRL_SCALE
+
+        self.assertEqual(result["unallocatedFixedPrizeUnits"], 0)
+        self.assertEqual(result["reallocatedFixedPrizeUnits"], expected_total)
+        self.assertEqual(
+            by_id["10"]["reallocatedFixedPrizeUnits"],
+            116_666_666_667,
+        )
+        self.assertEqual(
+            by_id["20"]["reallocatedFixedPrizeUnits"],
+            116_666_666_667,
+        )
+        self.assertEqual(
+            by_id["30"]["reallocatedFixedPrizeUnits"],
+            116_666_666_666,
+        )
+        self.assertEqual(by_id["5"]["reallocatedFixedPrizeUnits"], 0)
+
+    def test_fixed_pool_stays_locked_when_no_runner_has_positive_distance(self):
+        result = marathon_prizes.calculate_marathon_prizes([
+            participant(10, 0),
+            participant(20, 0),
+        ])
+
+        self.assertEqual(
+            result["unallocatedFixedPrizeUnits"],
+            2_100_000 * marathon_prizes.ZRL_SCALE,
+        )
+        self.assertEqual(result["reallocatedFixedPrizeUnits"], 0)
+        self.assertEqual(
+            result["totalPrizeUnits"],
+            2_900_000 * marathon_prizes.ZRL_SCALE,
+        )
 
     def test_invalid_or_duplicate_accounts_and_distances_fail_closed(self):
         for roster in (
@@ -254,12 +309,41 @@ class MarathonPayoutRouteTests(unittest.TestCase):
         with service._connect(self.db_path) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM wallet_ledger").fetchone()[0], 0)
 
-    def test_unallocated_top_prizes_lock_every_credit_until_owner_decides(self):
-        self.roster = [participant(1001, 12), participant(1002, 0)]
+    def test_unused_fixed_prizes_are_reallocated_and_credited_to_runners(self):
+        self.roster = [
+            participant(1001, 12),
+            participant(1002, 10),
+            participant(1003, 0),
+        ]
         preview = self.preview()
 
         self.assertEqual(preview.status_code, 200)
-        self.assertEqual(preview.json["unallocatedFixedPrizeZrl"], 1_100_000)
+        self.assertEqual(preview.json["unallocatedFixedPrizeZrl"], 0)
+        self.assertEqual(preview.json["reallocatedFixedPrizeZrl"], 600_000)
+        self.assertEqual(preview.json["totalZrl"], 5_000_000)
+        payouts = {row["telegramId"]: row for row in preview.json["payouts"]}
+        self.assertEqual(payouts["1001"]["reallocatedFixedPrizeZrl"], 300_000)
+        self.assertEqual(payouts["1002"]["reallocatedFixedPrizeZrl"], 300_000)
+        self.assertEqual(payouts["1003"]["reallocatedFixedPrizeZrl"], 0)
+
+        paid = self.confirm(preview.json["previewId"])
+        self.assertEqual(paid.status_code, 200)
+        self.assertEqual(paid.json["totalZrl"], 5_000_000)
+        with service._connect(self.db_path) as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM wallet_ledger WHERE source = ?",
+                    ("marathon_reallocated_prize",),
+                ).fetchone()[0],
+                2,
+            )
+
+    def test_no_runner_means_fixed_prizes_lock_every_credit(self):
+        self.roster = [participant(1001, 0), participant(1002, 0)]
+        preview = self.preview()
+
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.json["unallocatedFixedPrizeZrl"], 2_100_000)
         response = self.confirm(preview.json["previewId"])
 
         self.assertEqual(response.status_code, 409)

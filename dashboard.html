@@ -2152,6 +2152,8 @@
         #marathon-admin-panel{position:static;max-height:34vh;overflow:auto;background:#101610;border:1px solid rgba(20,241,149,.35);border-radius:14px;padding:12px;margin-bottom:14px;color:#fff}
         #marathon-admin-confirm{width:100%;margin-top:8px}
         #marathon-admin-approval{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:8px;background:#090d0a;color:#fff;border:1px solid #596b5b}
+        #marathon-admin-panel button:disabled{background:#3b453e;color:#9ba69e;cursor:not-allowed;opacity:.72}
+        #marathon-admin-approval:disabled{border-color:#39443b;color:#8c978f;cursor:not-allowed;opacity:.65}
 </style>
 </head>
 <body>
@@ -2936,10 +2938,11 @@ on>
                 <button id="marathon-payout-preview" type="button">Load exact prize preview</button>
                 <div id="marathon-admin-status" role="status" aria-live="polite"></div>
                 <pre id="marathon-admin-data"></pre>
+                <div id="marathon-admin-gate" hidden role="status" aria-live="polite" style="font-size:11px;color:#ffcf70;margin-top:8px"></div>
                 <label for="marathon-admin-approval" style="display:block;font-size:11px;margin-top:8px">
                     Type PAY to confirm the displayed credits
                 </label>
-                <input id="marathon-admin-approval" type="text" autocomplete="off" disabled>
+                <input id="marathon-admin-approval" type="text" autocomplete="off" placeholder="Load preview first" disabled>
                 <button id="marathon-admin-confirm" type="button" disabled>Confirm and credit ZRL</button>
             </section>
 
@@ -3324,6 +3327,7 @@ on>
             const adminPanel = document.getElementById('marathon-admin-panel');
             const adminStatus = document.getElementById('marathon-admin-status');
             const adminData = document.getElementById('marathon-admin-data');
+            const adminGate = document.getElementById('marathon-admin-gate');
             const previewButton = document.getElementById('marathon-payout-preview');
             const confirmInput = document.getElementById('marathon-admin-approval');
             const confirmButton = document.getElementById('marathon-admin-confirm');
@@ -3337,7 +3341,10 @@ on>
                 previewId = null;
                 confirmInput.value = '';
                 confirmInput.disabled = true;
+                confirmInput.placeholder = 'Load preview first';
                 confirmButton.disabled = true;
+                adminGate.hidden = true;
+                adminGate.textContent = '';
             };
             confirmInput.addEventListener('input', () => {
                 confirmButton.disabled = !previewId || confirmInput.value.trim() !== 'PAY';
@@ -3367,9 +3374,11 @@ on>
                         'Period: ' + result.startDate + ' — ' + result.endDate,
                         'Accounts: ' + result.participantCount,
                         'Total planned: ' + formatZrl(result.totalZrl) + ' ZRL',
+                        'Unused fixed prizes redistributed among runners: ' +
+                            formatZrl(result.reallocatedFixedPrizeZrl) + ' ZRL',
                         'Unallocated top-five prizes: ' + formatZrl(result.unallocatedFixedPrizeZrl) + ' ZRL',
                         Number(result.unallocatedFixedPrizeZrl) > 0
-                            ? 'Credits are locked until you decide how to handle unallocated top-five prizes.'
+                            ? 'No positive-distance runners can receive the remaining fixed prizes.'
                             : 'This preview expires in five minutes.'
                     ].join(String.fromCharCode(10));
                     adminData.textContent = result.payouts.map((item) => {
@@ -3380,16 +3389,22 @@ on>
                                 : '#' + item.rankStart + '–' + item.rankEnd;
                         return rank + ' · ' + String(item.name || 'Runner') +
                             ' · ' + Number(item.competitionDistanceKm || 0).toFixed(2) + ' km' +
-                            ' · fixed ' + formatZrl(item.fixedPrizeZrl) +
+                            ' · place ' + formatZrl(item.fixedPrizeZrl) +
+                            ' · redistributed ' + formatZrl(item.reallocatedFixedPrizeZrl) +
                             ' · shared ' + formatZrl(item.sharedPrizeZrl) +
                             ' · total ' + formatZrl(item.totalZrl) + ' ZRL';
                     }).join(String.fromCharCode(10));
                     if (Number(result.unallocatedFixedPrizeZrl) > 0) {
                         previewId = null;
                         confirmInput.disabled = true;
+                        confirmInput.placeholder = 'No eligible runners';
                         confirmButton.disabled = true;
+                        adminGate.hidden = false;
+                        adminGate.textContent =
+                            'PAY is disabled because no account has a positive marathon distance. Review the saved distance records; no credits have been made.';
                     } else {
                         confirmInput.disabled = false;
+                        confirmInput.placeholder = 'Type PAY';
                         confirmInput.focus();
                     }
                 } catch (error) {
