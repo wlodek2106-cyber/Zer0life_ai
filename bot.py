@@ -55,7 +55,7 @@ configure_cors(api_app)
 TOKEN = os.getenv("BOT_TOKEN")
 TELEGRAM_WEBHOOK_SECRET = webhook_secret(TOKEN)
 RENDER_URL = "https://zer0life-ai-iz5n.onrender.com"
-APP_URL = "https://wlodek2106-cyber.github.io/Zer0life_ai/?build=farming-retired-1"
+APP_URL = "https://wlodek2106-cyber.github.io/Zer0life_ai/?build=marathon-prize-preview-1"
 
 # ==================== ADMIN SETTINGS ====================
 ADMIN_TELEGRAM_ID = "428821665"
@@ -72,7 +72,15 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 from wallet_service import register_wallet_routes, _verify_telegram_init_data
 from admin_broadcast import register_admin_broadcast
-register_wallet_routes(api_app, DATA_DIR, admin_telegram_id=ADMIN_TELEGRAM_ID)
+from marathon_prizes import roster_for_period
+register_wallet_routes(
+    api_app,
+    DATA_DIR,
+    admin_telegram_id=ADMIN_TELEGRAM_ID,
+    marathon_roster_provider=lambda start_date, end_date: marathon_roster_for_period(
+        start_date, end_date
+    ),
+)
 
 def migrate_legacy_data_file(filename):
     target_path = os.path.join(DATA_DIR, filename)
@@ -138,6 +146,13 @@ def load_stats():
         logging.error("Leaderboard database has an invalid root type; refusing writes.")
         raise RuntimeError("Leaderboard database format is invalid; existing data was preserved.")
     return stats
+
+
+def marathon_roster_for_period(start_date, end_date):
+    """Read every stored leaderboard account and its daily distance in a fixed period."""
+    with stats_write_lock:
+        stats = load_stats()
+    return roster_for_period(stats, start_date, end_date)
 
 def save_stats_data(stats):
     """Atomically save leaderboard data and keep the previous valid file as a backup."""

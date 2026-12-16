@@ -2149,9 +2149,9 @@
         #marathon-admin-panel button{position:relative;z-index:1;pointer-events:auto;touch-action:manipulation;cursor:pointer;background:#14f195;color:#07110d;border:0;border-radius:9px;padding:10px 14px;font-weight:800}
         #marathon-admin-status{font-size:11px;color:#c5d0dc;margin-top:9px;white-space:pre-wrap;overflow-wrap:anywhere}
         #marathon-admin-data{font:10px/1.45 'DM Mono',monospace;color:#d7e2ec;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
-        
-        /* Keep marathon admin controls out of the user-facing app. */
-        #marathon-admin-panel { display: none !important; }
+        #marathon-admin-panel{position:static;max-height:34vh;overflow:auto;background:#101610;border:1px solid rgba(20,241,149,.35);border-radius:14px;padding:12px;margin-bottom:14px;color:#fff}
+        #marathon-admin-confirm{width:100%;margin-top:8px}
+        #marathon-admin-approval{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:8px;background:#090d0a;color:#fff;border:1px solid #596b5b}
 </style>
 </head>
 <body>
@@ -2927,6 +2927,22 @@ on>
                 </div>
             </div>
 
+            <section id="marathon-admin-panel" hidden aria-label="Marathon prize review">
+                <strong>Admin · November 7–December 6, 2026</strong>
+                <p style="font-size:11px;color:#b9c4b9;margin:8px 0">
+                    Review the server-calculated ZRL amounts. Credits go to game balances, not Solana wallets.
+                    Distances are the values saved by the app.
+                </p>
+                <button id="marathon-payout-preview" type="button">Load exact prize preview</button>
+                <div id="marathon-admin-status" role="status" aria-live="polite"></div>
+                <pre id="marathon-admin-data"></pre>
+                <label for="marathon-admin-approval" style="display:block;font-size:11px;margin-top:8px">
+                    Type PAY to confirm the displayed credits
+                </label>
+                <input id="marathon-admin-approval" type="text" autocomplete="off" disabled>
+                <button id="marathon-admin-confirm" type="button" disabled>Confirm and credit ZRL</button>
+            </section>
+
             <div style="background: #141721; border: 1px solid #282d3d; border-radius: 16px; padding: 10px 12px; margin-bottom: 12px;">
                 <div style="font-size: 11px; color: #a8f07a; font-weight: 800; margin-bottom: 6px; display: flex; justify-content: space-between;">
                     <span>🛡️ MY UNLOCKED BADGES</span>
@@ -3304,210 +3320,114 @@ on>
             document.body.innerHTML = '<main style="padding:32px;color:#fff;background:#080b08;font:16px sans-serif"><h2>Telegram account not detected</h2><p>Close this window and reopen Zer0Life Run from the official Telegram bot. Your old account and balances have not been replaced.</p></main>';
             throw new Error('Telegram user ID missing; refusing to create a demo account');
         }
-        const isMarathonAdmin = String(telegramId) === '428821665';
-        if (isMarathonAdmin && document.getElementById('marathon-admin-panel')) {
+        if (String(telegramId) === '428821665') {
             const adminPanel = document.getElementById('marathon-admin-panel');
             const adminStatus = document.getElementById('marathon-admin-status');
             const adminData = document.getElementById('marathon-admin-data');
-            const startButton = document.getElementById('marathon-start');
-            const loadButton = document.getElementById('marathon-roster-load');
             const previewButton = document.getElementById('marathon-payout-preview');
-            const payoutButton = document.getElementById('marathon-payout-send');
-            let rosterResult = null;
+            const confirmInput = document.getElementById('marathon-admin-approval');
+            const confirmButton = document.getElementById('marathon-admin-confirm');
+            let previewId = null;
             adminPanel.hidden = false;
-            payoutButton.disabled = false;
 
-            startButton.addEventListener('click', async () => {
-                startButton.disabled = true;
-                adminStatus.textContent = 'Starting a new 30-day marathon…';
-                try {
-                    const response = await fetch('https://zer0life-ai-iz5n.onrender.com/admin/marathon/start', {
-                        method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ initData: tg.initData })
-                    });
-                    const result = await response.json();
-                    if (!response.ok || !result.success) throw new Error(result.error || 'Could not start marathon');
-                    const c = result.competition;
-                    adminStatus.textContent = (result.alreadyActive ? 'MARATHON ALREADY ACTIVE' : 'MARATHON STARTED') +
-                        '\\nCompetition: ' + c.competitionId + '\\nPeriod: ' + c.startDate + ' — ' + c.endDate + '\\nDuration: 30 days';
-                    loadButton.click();
-                } catch (error) {
-                    adminStatus.textContent = 'Start error: ' + (error.message || 'unknown error');
-                } finally { startButton.disabled = false; }
+            const formatZrl = (amount) => Number(amount || 0).toLocaleString('en-US', {
+                maximumFractionDigits: 6
             });
-
-            loadButton.addEventListener('click', async () => {
-                loadButton.disabled = true;
-                adminStatus.textContent = 'Loading secure participant roster…';
-                adminData.textContent = '';
-                previewButton.disabled = true;
-                previewButton.style.opacity = '.55';
-                try {
-                    const response = await fetch('https://zer0life-ai-iz5n.onrender.com/admin/marathon-roster', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ initData: tg.initData })
-                    });
-                    const result = await response.json();
-                    if (!response.ok || !result.success) throw new Error(result.error || 'Roster request failed (' + response.status + ')');
-                    rosterResult = result;
-                    const participants = Array.isArray(result.participants) ? result.participants : [];
-                    const competition = result.competition;
-                    adminStatus.textContent = [
-                        competition ? 'Competition: ' + competition.competitionId : 'No active marathon — start a new one',
-                        competition ? 'Period: ' + competition.startDate + ' — ' + competition.endDate : '',
-                        'Participants: ' + participants.length,
-                        'Daily history: ' + (result.historyStart || 'not recorded yet') + ' — ' + (result.historyEnd || 'not recorded yet'),
-                        'Ranking basis: competition-only daily distance',
-                        'Payouts remain locked until final verification'
-                    ].filter(Boolean).join(String.fromCharCode(10));
-                    adminData.textContent = participants.map((p, index) => {
-                        const daily = p.dailyDistancesKm && typeof p.dailyDistancesKm === 'object' && Object.keys(p.dailyDistancesKm).length ? JSON.stringify(p.dailyDistancesKm) : 'no daily history';
-                        return (index + 1) + '. ' + String(p.name || 'Runner') + ' | Telegram ID: ' + String(p.telegramId) + ' | Marathon: ' + Number(p.competitionDistanceKm || 0).toFixed(2) + ' km | Lifetime: ' + Number(p.lifetimeDistanceKm || 0).toFixed(2) + ' km | Daily: ' + daily;
-                    }).join(String.fromCharCode(10)) || 'No participants found.';
-
-                    adminPanel.querySelector('#marathon-roster-export')?.remove();
-                    const exportButton = document.createElement('button');
-                    exportButton.id = 'marathon-roster-export';
-                    exportButton.type = 'button';
-                    exportButton.textContent = 'Download JSON';
-                    exportButton.style.marginTop = '10px';
-                    exportButton.addEventListener('click', () => {
-                        const blob = new Blob([JSON.stringify(rosterResult, null, 2)], { type: 'application/json' });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement('a');
-                        link.href = url;
-                        link.download = 'zer0life-marathon-roster.json';
-                        link.click();
-                        URL.revokeObjectURL(url);
-                    });
-                    adminPanel.appendChild(exportButton);
-                    previewButton.disabled = false;
-                    previewButton.style.opacity = '1';
-                    payoutButton.disabled = false;
-                    payoutButton.style.opacity = '1';
-                } catch (error) {
-                    adminStatus.textContent = 'Error: ' + (error.message || 'Could not load participant list');
-                } finally {
-                    loadButton.disabled = false;
-                }
-            });
-
-            window.runMarathonPayout = async () => {
-                adminStatus.textContent = 'Button tap received — preparing payout…';
-                if (!rosterResult || !Array.isArray(rosterResult.participants) || !rosterResult.participants.length) {
-                    adminStatus.textContent = 'Loading participant list…';
-                    try {
-                        const rosterResponse = await fetch('https://zer0life-ai-iz5n.onrender.com/admin/marathon-roster', {
-                            method: 'POST', headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ initData: tg.initData })
-                        });
-                        const roster = await rosterResponse.json();
-                        if (!rosterResponse.ok || !roster.success) throw new Error(roster.error || 'Could not load participant list');
-                        rosterResult = roster;
-                    } catch (error) {
-                        adminStatus.textContent = 'Roster loading error: ' + (error.message || 'unknown error');
-                        return;
-                    }
-                }
-
-                // User-approved legacy distribution: lifetime-distance ranking from the October 2026 roster.
-                const ranked = [...rosterResult.participants].sort(
-                    (a, b) => Number(b.lifetimeDistanceKm || 0) - Number(a.lifetimeDistanceKm || 0)
-                );
-                const payouts = ranked.map((p, index) => ({
-                    telegramId: String(p.telegramId),
-                    rank: index + 1,
-                    sidneyBonus: index === 0 && String(p.name || '').trim().toLowerCase() === 'sidney'
-                }));
-                const plannedTotal = payouts.reduce((sum, p) =>
-                    sum + (p.rank === 1 ? 500000 : p.rank === 2 ? 300000 : p.rank === 3 ? 200000 : 10000) +
-                        (p.sidneyBonus ? 200000 : 0), 0
-                );
-                const summary = ranked.slice(0, 3).map((p, i) =>
-                    '#' + (i + 1) + ' ' + String(p.name || 'Runner') + ' — ' +
-                    Number(p.lifetimeDistanceKm || 0).toFixed(2) + ' km'
-                ).join('\n');
-                const message =
-                    'CONFIRM REAL ZRL CREDITS\n' +
-                    'Legacy ranking: Lifetime Distance (not verified marathon results)\n' +
-                    'Participants: ' + ranked.length + '\n' +
-                    'Total: ' + plannedTotal.toLocaleString() + ' ZRL\n' +
-                    '1st: 500,000 · 2nd: 300,000 · 3rd: 200,000 · ranks 4–25: 10,000 ZRL each\n' +
-                    'Sidney bonus: +200,000 ZRL if Sidney is ranked #1.\n\n' + summary +
-                    '\n\nThis action changes participant balances and cannot be undone from this screen.';
-                // The administrator has already approved this distribution in the conversation.
-                // Use the button tap itself as the final confirmation; avoid Telegram showConfirm
-                // callback stalls in the iOS Mini App WebView.
-                    payoutButton.disabled = true;
-                    previewButton.disabled = true;
-                    adminStatus.textContent = 'Processing real ZRL credits…';
-                    try {
-                        const response = await fetch('https://zer0life-ai-iz5n.onrender.com/wallet/admin/marathon-payout', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                initData: tg.initData,
-                                competitionId: 'zer0life-marathon-2026-10',
-                                payouts,
-                                dryRun: false
-                            })
-                        });
-                        const result = await response.json();
-                        if (!response.ok || !result.success || result.dryRun !== false) {
-                            throw new Error(result.error || 'Payout request failed');
-                        }
-                        const credited = Array.isArray(result.payouts) ? result.payouts : [];
-                        const total = credited.reduce((sum, p) => sum + Number(p.amount || 0) + Number(p.bonus || 0), 0);
-                        const already = credited.filter(p => p.prizeCredited === false).length;
-                        adminStatus.textContent = 'CREDITS PROCESSED\nParticipants: ' + credited.length +
-                            '\nPlanned total: ' + total.toLocaleString() + ' ZRL' +
-                            '\nAlready credited (not duplicated): ' + already;
-                        adminData.textContent = credited.map(p =>
-                            '#' + p.rank + ' · ID ' + p.telegramId + ' · ' +
-                            Number(p.amount || 0).toLocaleString() + ' ZRL · ' +
-                            (p.prizeCredited ? 'credited' : 'already credited')
-                        ).join('\n');
-                    } catch (error) {
-                        adminStatus.textContent = 'PAYOUT ERROR: ' + (error.message || 'unknown error');
-                    } finally {
-                        payoutButton.disabled = false;
-                        previewButton.disabled = false;
-                    }
+            const resetApproval = () => {
+                previewId = null;
+                confirmInput.value = '';
+                confirmInput.disabled = true;
+                confirmButton.disabled = true;
             };
-            payoutButton.onclick = window.runMarathonPayout;
+            confirmInput.addEventListener('input', () => {
+                confirmButton.disabled = !previewId || confirmInput.value.trim() !== 'PAY';
+            });
 
             previewButton.addEventListener('click', async () => {
-                if (!rosterResult || !Array.isArray(rosterResult.participants)) {
-                    adminStatus.textContent = 'Load the participant list first.';
-                    return;
-                }
                 previewButton.disabled = true;
-                adminStatus.textContent = 'Calculating preview without transferring tokens…';
+                resetApproval();
+                adminData.textContent = '';
+                adminStatus.textContent = 'Calculating the server-side prize preview…';
                 try {
-                                        const ranked = [...rosterResult.participants].sort((a, b) => Number(b.lifetimeDistanceKm || 0) - Number(a.lifetimeDistanceKm || 0));
-                    const payouts = ranked.map((p, index) => ({ telegramId: String(p.telegramId), rank: index + 1, sidneyBonus: index === 0 && String(p.name || '').trim().toLowerCase() === 'sidney' }));
+                    const response = await fetch('https://zer0life-ai-iz5n.onrender.com/wallet/admin/marathon-payout-preview', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            initData: tg.initData,
+                            competitionId: 'zer0life-marathon-20261107'
+                        })
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success || result.dryRun !== true) {
+                        throw new Error(result.error || 'Prize preview failed');
+                    }
+                    previewId = result.previewId;
+                    adminStatus.textContent = [
+                        'PREVIEW ONLY — NO CREDITS MADE',
+                        'Period: ' + result.startDate + ' — ' + result.endDate,
+                        'Accounts: ' + result.participantCount,
+                        'Total planned: ' + formatZrl(result.totalZrl) + ' ZRL',
+                        'Unallocated top-five prizes: ' + formatZrl(result.unallocatedFixedPrizeZrl) + ' ZRL',
+                        Number(result.unallocatedFixedPrizeZrl) > 0
+                            ? 'Credits are locked until you decide how to handle unallocated top-five prizes.'
+                            : 'This preview expires in five minutes.'
+                    ].join(String.fromCharCode(10));
+                    adminData.textContent = result.payouts.map((item) => {
+                        const rank = item.rankStart === null
+                            ? 'No distance rank'
+                            : item.rankStart === item.rankEnd
+                                ? '#' + item.rankStart
+                                : '#' + item.rankStart + '–' + item.rankEnd;
+                        return rank + ' · ' + String(item.name || 'Runner') +
+                            ' · ' + Number(item.competitionDistanceKm || 0).toFixed(2) + ' km' +
+                            ' · fixed ' + formatZrl(item.fixedPrizeZrl) +
+                            ' · shared ' + formatZrl(item.sharedPrizeZrl) +
+                            ' · total ' + formatZrl(item.totalZrl) + ' ZRL';
+                    }).join(String.fromCharCode(10));
+                    if (Number(result.unallocatedFixedPrizeZrl) > 0) {
+                        previewId = null;
+                        confirmInput.disabled = true;
+                        confirmButton.disabled = true;
+                    } else {
+                        confirmInput.disabled = false;
+                        confirmInput.focus();
+                    }
+                } catch (error) {
+                    adminStatus.textContent = 'Preview error: ' + (error.message || 'unknown error');
+                } finally {
+                    previewButton.disabled = false;
+                }
+            });
+
+            confirmButton.addEventListener('click', async () => {
+                if (!previewId || confirmInput.value.trim() !== 'PAY') return;
+                confirmButton.disabled = true;
+                previewButton.disabled = true;
+                adminStatus.textContent = 'Applying the reviewed credits to game balances…';
+                try {
                     const response = await fetch('https://zer0life-ai-iz5n.onrender.com/wallet/admin/marathon-payout', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             initData: tg.initData,
-                            competitionId: 'zer0life-marathon-2026-10',
-                            payouts,
-                            dryRun: true
+                            competitionId: 'zer0life-marathon-20261107',
+                            previewId,
+                            confirm: true
                         })
                     });
-                    const preview = await response.json();
-                    if (!response.ok || !preview.success || preview.dryRun !== true) throw new Error(preview.error || 'Preview request failed');
-                    adminStatus.textContent = [
-                        'PREVIEW ONLY · NO PAYOUTS',
-                        'Basis: lifetime distance, NOT verified marathon ranking',
-                        'Participants: ' + payouts.length,
-                        'Total by current sorting: ' + Number(preview.totalZrl || 0).toLocaleString() + ' ZRL'
-                    ].join(String.fromCharCode(10));
-                    adminData.textContent = preview.payouts.map(p => '#' + p.rank + ' · ID ' + p.telegramId + ' · ' + Number(p.totalZrl || 0).toLocaleString() + ' ZRL' + (p.bonusZrl ? ' (Sidney bonus)' : '')).join(String.fromCharCode(10));
+                    const result = await response.json();
+                    if (!response.ok || !result.success || result.dryRun !== false) {
+                        throw new Error(result.error || 'Prize payout failed');
+                    }
+                    adminStatus.textContent = (result.alreadyCredited
+                        ? 'These marathon prizes were already credited.'
+                        : 'MARATHON PRIZES CREDITED TO GAME BALANCES.') +
+                        String.fromCharCode(10) + 'Accounts: ' + result.participantCount +
+                        String.fromCharCode(10) + 'Total: ' + formatZrl(result.totalZrl) + ' ZRL';
+                    resetApproval();
                 } catch (error) {
-                    adminStatus.textContent = 'Preview error: ' + (error.message || 'unknown error');
+                    adminStatus.textContent = 'Payout error: ' + (error.message || 'unknown error');
+                    confirmButton.disabled = !previewId || confirmInput.value.trim() !== 'PAY';
                 } finally {
                     previewButton.disabled = false;
                 }

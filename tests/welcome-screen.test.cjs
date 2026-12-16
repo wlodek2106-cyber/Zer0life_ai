@@ -20,7 +20,7 @@ test("Get Started keeps the Telegram launch and referral handoff", () => {
   assert.match(html, /id="start-btn"/);
   assert.match(html, /tg\.HapticFeedback\.impactOccurred\('medium'\)/);
   assert.match(html, /new URL\('dashboard\.html', window\.location\.href\)/);
-  assert.match(html, /searchParams\.set\('build', 'farming-retired-1'\)/);
+  assert.match(html, /searchParams\.set\('build', 'marathon-prize-preview-1'\)/);
   assert.match(html, /searchParams\.set\('ref', referralMatch\[1\]\.toUpperCase\(\)\)/);
 });
 
@@ -59,15 +59,15 @@ test("Telegram launch opens the farming-free dashboard URL and keeps referrals",
   onClick();
   const url = new URL(context.window.location.href);
   assert.equal(url.pathname, "/Zer0life_ai/dashboard.html");
-  assert.equal(url.searchParams.get("build"), "farming-retired-1");
+  assert.equal(url.searchParams.get("build"), "marathon-prize-preview-1");
   assert.equal(url.searchParams.get("ref"), "ABCDEF1234");
-  assert.equal(url.searchParams.get("ui"), "admin-panel-removed-2");
+  assert.equal(url.searchParams.get("ui"), "marathon-payout-review-1");
 });
 
 test("bot entry URL and dashboard release use the same fresh cache key", () => {
   const bot = readFileSync(join(__dirname, "..", "bot.py"), "utf8");
   const appUrl = new URL(bot.match(/^APP_URL = "([^"]+)"/m)[1]);
-  assert.equal(appUrl.searchParams.get("build"), "farming-retired-1");
+  assert.equal(appUrl.searchParams.get("build"), "marathon-prize-preview-1");
   assert.equal(appUrl.protocol, "https:");
-  assert.match(html, /searchParams\.set\('build', 'farming-retired-1'\)/);
+  assert.match(html, /searchParams\.set\('build', 'marathon-prize-preview-1'\)/);
 });
