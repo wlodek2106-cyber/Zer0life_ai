@@ -577,6 +577,7 @@ def register_wallet_routes(
             "rankStart": row["rankStart"],
             "rankEnd": row["rankEnd"],
             "fixedPrizeZrl": _zrl(row["fixedPrizeUnits"]),
+            "reallocatedFixedPrizeZrl": _zrl(row["reallocatedFixedPrizeUnits"]),
             "sharedPrizeZrl": _zrl(row["sharedPrizeUnits"]),
             "totalZrl": _zrl(row["totalPrizeUnits"]),
         } for row in allocation["payouts"]]
@@ -623,6 +624,9 @@ def register_wallet_routes(
                 "endDate": MARATHON_END_DATE,
                 "participantCount": len(snapshot),
                 "totalZrl": _zrl(allocation["totalPrizeUnits"]),
+                "reallocatedFixedPrizeZrl": _zrl(
+                    allocation["reallocatedFixedPrizeUnits"]
+                ),
                 "unallocatedFixedPrizeZrl": _zrl(
                     allocation["unallocatedFixedPrizeUnits"]
                 ),
@@ -674,7 +678,7 @@ def register_wallet_routes(
                 )
             if allocation["unallocatedFixedPrizeUnits"] > 0:
                 return _response_error(
-                    "Some top-five prizes have no eligible runner; agree on their handling before paying",
+                    "No positive-distance runner can receive the remaining fixed prizes; no credits were made",
                     409,
                 )
 
@@ -696,6 +700,13 @@ def register_wallet_routes(
                                 f"marathon:{competition_id}:fixed:{item['telegramId']}",
                                 "marathon_prize",
                                 item["fixedPrizeUnits"],
+                            ))
+                        if item["reallocatedFixedPrizeUnits"]:
+                            entries.append((
+                                item,
+                                f"marathon:{competition_id}:reallocated-fixed:{item['telegramId']}",
+                                "marathon_reallocated_prize",
+                                item["reallocatedFixedPrizeUnits"],
                             ))
                     all_event_ids = {event_id for _, event_id, _, _ in entries}
                     existing_for_competition = {
@@ -728,6 +739,9 @@ def register_wallet_routes(
                             "competitionId": competition_id,
                             "participantCount": len(snapshot),
                             "totalZrl": _zrl(allocation["totalPrizeUnits"]),
+                            "reallocatedFixedPrizeZrl": _zrl(
+                                allocation["reallocatedFixedPrizeUnits"]
+                            ),
                             "payouts": _marathon_response_payouts(allocation),
                         })
 
@@ -752,6 +766,9 @@ def register_wallet_routes(
                 "competitionId": competition_id,
                 "participantCount": len(snapshot),
                 "totalZrl": _zrl(allocation["totalPrizeUnits"]),
+                "reallocatedFixedPrizeZrl": _zrl(
+                    allocation["reallocatedFixedPrizeUnits"]
+                ),
                 "unallocatedFixedPrizeZrl": _zrl(
                     allocation["unallocatedFixedPrizeUnits"]
                 ),

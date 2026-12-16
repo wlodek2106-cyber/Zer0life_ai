@@ -69,7 +69,7 @@ def _distance_hundredths(value):
 
 
 def calculate_marathon_prizes(participants):
-    """Allocate the fixed top-five pool by distance and the remainder to all rows."""
+    """Allocate fixed place prizes, unused fixed prizes, and the shared pool."""
     if not isinstance(participants, list) or not participants or len(participants) > 500:
         raise ValueError("Expected between 1 and 500 marathon accounts")
 
@@ -110,6 +110,7 @@ def calculate_marathon_prizes(participants):
             "rankStart": None,
             "rankEnd": None,
             "fixedPrizeUnits": 0,
+            "reallocatedFixedPrizeUnits": 0,
             "sharedPrizeUnits": shared_units + (
                 1 if row["telegramId"] in remainder_recipients else 0
             ),
@@ -146,11 +147,36 @@ def calculate_marathon_prizes(participants):
 
     fixed_awarded_units = sum(row["fixedPrizeUnits"] for row in results.values())
     fixed_pool_units = sum(FIXED_RANK_PRIZES_ZRL) * ZRL_SCALE
+    unallocated_fixed_units = fixed_pool_units - fixed_awarded_units
+    if active_rows:
+        reallocated_per_runner, reallocated_remainder = divmod(
+            unallocated_fixed_units, len(active_rows)
+        )
+        reallocated_recipients = {
+            row["telegramId"]
+            for row in sorted(active_rows, key=lambda row: int(row["telegramId"]))[
+                :reallocated_remainder
+            ]
+        }
+        for row in active_rows:
+            results[row["telegramId"]]["reallocatedFixedPrizeUnits"] = (
+                reallocated_per_runner
+                + (1 if row["telegramId"] in reallocated_recipients else 0)
+            )
+        unallocated_fixed_units = 0
+
     for row in results.values():
-        row["totalPrizeUnits"] = row["fixedPrizeUnits"] + row["sharedPrizeUnits"]
+        row["totalPrizeUnits"] = (
+            row["fixedPrizeUnits"]
+            + row["reallocatedFixedPrizeUnits"]
+            + row["sharedPrizeUnits"]
+        )
 
     return {
         "payouts": [results[row["telegramId"]] for row in rows],
         "totalPrizeUnits": sum(row["totalPrizeUnits"] for row in results.values()),
-        "unallocatedFixedPrizeUnits": fixed_pool_units - fixed_awarded_units,
+        "reallocatedFixedPrizeUnits": sum(
+            row["reallocatedFixedPrizeUnits"] for row in results.values()
+        ),
+        "unallocatedFixedPrizeUnits": unallocated_fixed_units,
     }
